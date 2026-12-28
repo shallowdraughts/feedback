@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
   <title>Essay Audio Feedback</title>
-  <!-- qrcodejs 1.0.0: renders QR locally in browser (check https://cdnjs.com/libraries/qrcodejs if blocked by school filter) -->
+  <!-- qrcodejs 1.0.0: renders QR locally in browser -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
     :root {
@@ -19,7 +19,7 @@
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      padding: 20px 16px 40px;
+      padding: 24px 16px 48px;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--ink);
@@ -28,14 +28,14 @@
     }
     .card {
       width: 100%;
-      max-width: 560px;
+      max-width: 600px;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 16px;
-      padding: 24px 20px;
+      padding: 26px 24px;
       box-shadow: 0 6px 20px rgba(0,0,0,0.05);
     }
-    h1 { font-size: 1.35rem; margin: 0 0 4px; text-align: center; }
+    h1 { font-size: 1.4rem; margin: 0 0 4px; text-align: center; }
     .sub { text-align: center; color: var(--muted); font-size: 0.9rem; margin: 0 0 18px; }
     label { display: block; font-weight: 600; font-size: 0.88rem; margin: 12px 0 6px; }
     input[type="text"], input[type="password"], textarea {
@@ -46,12 +46,13 @@
       border: 1.5px solid var(--border);
       border-radius: 10px;
     }
-    textarea { min-height: 150px; resize: vertical; line-height: 1.45; }
+    input:focus, textarea:focus { outline: none; border-color: var(--primary); }
+    textarea { min-height: 170px; resize: vertical; line-height: 1.5; }
     .btn {
       width: 100%;
-      padding: 13px;
+      padding: 12px;
       margin-top: 12px;
-      font-size: 1rem;
+      font-size: 0.98rem;
       font-weight: 700;
       border: none;
       border-radius: 12px;
@@ -62,15 +63,18 @@
     .btn-record { background: var(--accent); color: #fff; font-size: 1.08rem; padding: 15px; }
     .btn-secondary { background: #e9edf1; color: var(--ink); }
     .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+    @media (max-width: 520px) {
+      .row-2 { grid-template-columns: 1fr; gap: 0; }
+    }
     .timer-box {
       text-align: center;
       background: #f1f4f7;
       border-radius: 12px;
       padding: 14px;
-      margin-top: 14px;
+      margin-top: 16px;
     }
-    .timer { font-variant-numeric: tabular-nums; font-size: 2rem; font-weight: 700; }
+    .timer { font-variant-numeric: tabular-nums; font-size: 2.1rem; font-weight: 700; }
     .dot {
       display: inline-block; width: 10px; height: 10px; border-radius: 50%;
       background: var(--accent); margin-right: 6px; animation: pulse 1.2s infinite;
@@ -95,14 +99,22 @@
 
     <div id="pinView">
       <label for="pinInput">Teacher Passcode</label>
-      <input type="password" id="pinInput" placeholder="Enter PIN" />
+      <input type="password" id="pinInput" placeholder="Enter PIN" onkeydown="if(event.key==='Enter') unlock()" />
       <button class="btn btn-primary" id="unlockBtn" onclick="unlock()">Open</button>
       <p class="msg err" id="pinErr"></p>
     </div>
 
     <div id="recView" class="hidden">
-      <label for="essayIdInput">Essay ID / Initials <span style="font-weight:400;color:var(--muted);">(avoid full student names)</span></label>
-      <input type="text" id="essayIdInput" placeholder="e.g., TOK_Essay_07" />
+      <div class="row-2">
+        <div>
+          <label for="studentNameInput">Student Name</label>
+          <input type="text" id="studentNameInput" placeholder="e.g., Jane Doe" />
+        </div>
+        <div>
+          <label for="essayIdInput">Essay / Assignment <span style="font-weight:400;color:var(--muted);">(optional)</span></label>
+          <input type="text" id="essayIdInput" placeholder="e.g., TOK Essay 1" />
+        </div>
+      </div>
 
       <div class="timer-box">
         <div id="recLabel" style="font-size:0.86rem;color:var(--muted);">Ready (80 kbps mono, domain-only link)</div>
@@ -131,10 +143,11 @@
         <a id="audioLinkEl" href="#" target="_blank" rel="noopener" style="font-size:0.82rem;margin-top:8px;word-break:break-all;text-align:center;"></a>
       </div>
 
-      <div class="row-3">
+      <div class="btn-grid">
         <button class="btn btn-secondary" onclick="copyText('transcriptOut', 'Transcript copied!')">Copy Text</button>
         <button class="btn btn-secondary" onclick="copyUrl()">Copy Link</button>
-        <button class="btn btn-secondary" onclick="downloadQrPng()">Save QR</button>
+        <button class="btn btn-secondary" onclick="copyBoth()">Copy Text + Link</button>
+        <button class="btn btn-secondary" onclick="downloadQrPng()">Save QR PNG</button>
       </div>
 
       <label for="transcriptOut">Cleaned Transcript <span id="modelTag" style="font-weight:400;color:var(--muted);"></span></label>
@@ -146,6 +159,7 @@
   </div>
 
   <script>
+    // Paste your Apps Script Web App URL here (ends in /exec — NOT a GitHub URL)
     const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwbyLUbt7NjpWzgfXmzIVpexolFGQzxZtodt9YcsZkK1SDKzh6lnapjgN7l47jHWC8G/exec';
     const AUDIO_BITRATE_BPS = 80000;
     const MAX_SECONDS_WARN = 600; // 10 min (~6 MB raw, ~8 MB base64)
@@ -160,7 +174,7 @@
     let elapsed = 0;
     let timerId = null;
     let lastShareUrl = '';
-    let lastEssaySlug = 'feedback';
+    let lastQrSlug = 'feedback';
 
     window.addEventListener('DOMContentLoaded', () => {
       const saved = sessionStorage.getItem('feedbackkeeper_pin');
@@ -171,6 +185,9 @@
     });
 
     async function callApi(action, payload) {
+      if (!WEB_APP_URL || WEB_APP_URL.indexOf('PASTE_YOUR_') === 0 || WEB_APP_URL.indexOf('script.google.com/macros/s/') === -1) {
+        throw new Error('Set WEB_APP_URL in feedback-index.html to your Apps Script /exec deployment URL.');
+      }
       const res = await fetch(WEB_APP_URL, {
         method: 'POST',
         redirect: 'follow',
@@ -197,6 +214,7 @@
           sessionStorage.setItem('feedbackkeeper_pin', pin);
           document.getElementById('pinView').classList.add('hidden');
           document.getElementById('recView').classList.remove('hidden');
+          document.getElementById('studentNameInput').focus();
         } else {
           sessionStorage.removeItem('feedbackkeeper_pin');
           if (!silent) err.textContent = 'Incorrect passcode.';
@@ -311,6 +329,13 @@
       }
       if (activeStream) { activeStream.getTracks().forEach((t) => t.stop()); activeStream = null; }
       clearInterval(timerId);
+
+      const audioEl = document.getElementById('previewAudio');
+      audioEl.pause();
+      if (audioEl.src && audioEl.src.startsWith('blob:')) URL.revokeObjectURL(audioEl.src);
+      audioEl.removeAttribute('src');
+      audioEl.load();
+
       finalBlob = null; chunks = []; elapsed = 0; renderTimer();
       document.getElementById('startBtn').classList.remove('hidden');
       document.getElementById('activeBtns').classList.add('hidden');
@@ -338,13 +363,23 @@
       document.getElementById('processBtn').disabled = true;
       document.getElementById('resetBtn').disabled = true;
 
-      const essayId = document.getElementById('essayIdInput').value.trim() || 'Essay_Feedback';
-      lastEssaySlug = essayId.replace(/[^a-zA-Z0-9_-]+/g, '_');
+      const studentName = document.getElementById('studentNameInput').value.trim();
+      const essayId = document.getElementById('essayIdInput').value.trim();
+      const displayLabel = [studentName, essayId].filter(Boolean).join(' — ') || 'Essay Feedback';
+
+      lastQrSlug = [studentName, essayId]
+        .filter(Boolean)
+        .join('_')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9_-]+/g, '_')
+        .replace(/^_+|_+$/g, '') || 'feedback';
 
       try {
         const base64 = await blobToBase64(finalBlob);
         const res = await callApi('saveAndTranscribe', {
           pin: activePin,
+          studentName: studentName,
           essayId: essayId,
           mimeType: finalMime,
           extension: finalExt,
@@ -353,7 +388,7 @@
         });
 
         lastShareUrl = res.audioShareUrl;
-        document.getElementById('resultTitle').textContent = 'Saved: ' + essayId;
+        document.getElementById('resultTitle').textContent = 'Saved: ' + displayLabel;
         document.getElementById('transcriptOut').value = res.transcript;
         document.getElementById('modelTag').textContent = '(' + res.modelUsed + ')';
         const linkEl = document.getElementById('audioLinkEl');
@@ -396,20 +431,29 @@
       document.getElementById('resMsg').textContent = 'Audio link copied!';
     }
 
+    async function copyBoth() {
+      const text = document.getElementById('transcriptOut').value.trim();
+      const combined = text + '\n\nAudio feedback (school account required): ' + lastShareUrl;
+      await navigator.clipboard.writeText(combined);
+      document.getElementById('resMsg').textContent = 'Transcript + audio link copied!';
+    }
+
     function downloadQrPng() {
       const canvas = document.querySelector('#qrCanvasBox canvas');
       if (!canvas) return;
       const a = document.createElement('a');
-      a.download = lastEssaySlug + '_QR.png';
+      a.download = lastQrSlug + '_QR.png';
       a.href = canvas.toDataURL('image/png');
       a.click();
     }
 
     function nextEssay() {
-      document.getElementById('essayIdInput').value = '';
+      document.getElementById('studentNameInput').value = '';
+      // Keep Essay / Assignment filled in so grading a class stack is faster
       resetRec();
       document.getElementById('resultView').classList.add('hidden');
       document.getElementById('recView').classList.remove('hidden');
+      document.getElementById('studentNameInput').focus();
     }
   </script>
 </body>
