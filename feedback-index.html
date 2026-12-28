@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>Essay Audio Feedback</title>
+  <!-- qrcodejs 1.0.0: renders QR locally in browser (check https://cdnjs.com/libraries/qrcodejs if blocked by school filter) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --ink: #1e242b;
+      --muted: #5a6570;
+      --accent: #c0392b;
+      --primary: #1f5f4a;
+      --border: #dce1e7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px 16px 40px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      display: flex;
+      justify-content: center;
+    }
+    .card {
+      width: 100%;
+      max-width: 560px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px 20px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.05);
+    }
+    h1 { font-size: 1.35rem; margin: 0 0 4px; text-align: center; }
+    .sub { text-align: center; color: var(--muted); font-size: 0.9rem; margin: 0 0 18px; }
+    label { display: block; font-weight: 600; font-size: 0.88rem; margin: 12px 0 6px; }
+    input[type="text"], input[type="password"], textarea {
+      width: 100%;
+      padding: 11px 12px;
+      font-size: 0.98rem;
+      font-family: inherit;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+    }
+    textarea { min-height: 150px; resize: vertical; line-height: 1.45; }
+    .btn {
+      width: 100%;
+      padding: 13px;
+      margin-top: 12px;
+      font-size: 1rem;
+      font-weight: 700;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+    }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-record { background: var(--accent); color: #fff; font-size: 1.08rem; padding: 15px; }
+    .btn-secondary { background: #e9edf1; color: var(--ink); }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    .timer-box {
+      text-align: center;
+      background: #f1f4f7;
+      border-radius: 12px;
+      padding: 14px;
+      margin-top: 14px;
+    }
+    .timer { font-variant-numeric: tabular-nums; font-size: 2rem; font-weight: 700; }
+    .dot {
+      display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+      background: var(--accent); margin-right: 6px; animation: pulse 1.2s infinite;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+    audio { width: 100%; margin-top: 12px; }
+    .qr-wrap {
+      display: flex; flex-direction: column; align-items: center;
+      background: #fff; border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px; margin-top: 12px;
+    }
+    .msg { text-align: center; font-size: 0.9rem; margin-top: 10px; color: var(--muted); }
+    .err { color: var(--accent); font-weight: 600; }
+    .ok { color: var(--primary); font-weight: 600; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Essay Audio Feedback</h1>
+    <p class="sub">Record once &rarr; instant transcript &amp; school-domain QR code</p>
+
+    <div id="pinView">
+      <label for="pinInput">Teacher Passcode</label>
+      <input type="password" id="pinInput" placeholder="Enter PIN" />
+      <button class="btn btn-primary" id="unlockBtn" onclick="unlock()">Open</button>
+      <p class="msg err" id="pinErr"></p>
+    </div>
+
+    <div id="recView" class="hidden">
+      <label for="essayIdInput">Essay ID / Initials <span style="font-weight:400;color:var(--muted);">(avoid full student names)</span></label>
+      <input type="text" id="essayIdInput" placeholder="e.g., TOK_Essay_07" />
+
+      <div class="timer-box">
+        <div id="recLabel" style="font-size:0.86rem;color:var(--muted);">Ready (80 kbps mono, domain-only link)</div>
+        <div class="timer" id="timerDisplay">00:00</div>
+      </div>
+
+      <button class="btn btn-record" id="startBtn" onclick="startRec()">Start Recording</button>
+      <div class="row-2 hidden" id="activeBtns">
+        <button class="btn btn-secondary" id="pauseBtn" onclick="togglePause()">Pause</button>
+        <button class="btn btn-primary" onclick="stopRec()">Finish</button>
+      </div>
+
+      <div id="previewBox" class="hidden">
+        <audio id="previewAudio" controls></audio>
+        <button class="btn btn-primary" id="processBtn" onclick="saveAndTranscribe()">Save, Transcribe &amp; Make QR</button>
+        <button class="btn btn-secondary" id="resetBtn" onclick="resetRec()">Discard &amp; Re-record</button>
+      </div>
+
+      <p class="msg" id="recMsg"></p>
+    </div>
+
+    <div id="resultView" class="hidden">
+      <div style="font-weight:700;color:var(--primary);text-align:center;" id="resultTitle">Ready!</div>
+      <div class="qr-wrap">
+        <div id="qrCanvasBox"></div>
+        <a id="audioLinkEl" href="#" target="_blank" rel="noopener" style="font-size:0.82rem;margin-top:8px;word-break:break-all;text-align:center;"></a>
+      </div>
+
+      <div class="row-3">
+        <button class="btn btn-secondary" onclick="copyText('transcriptOut', 'Transcript copied!')">Copy Text</button>
+        <button class="btn btn-secondary" onclick="copyUrl()">Copy Link</button>
+        <button class="btn btn-secondary" onclick="downloadQrPng()">Save QR</button>
+      </div>
+
+      <label for="transcriptOut">Cleaned Transcript <span id="modelTag" style="font-weight:400;color:var(--muted);"></span></label>
+      <textarea id="transcriptOut"></textarea>
+
+      <button class="btn btn-primary" onclick="nextEssay()">Record Next Essay</button>
+      <p class="msg ok" id="resMsg"></p>
+    </div>
+  </div>
+
+  <script>
+    const WEB_APP_URL = 'PASTE_YOUR_WORK_WEB_APP_URL';
+    const AUDIO_BITRATE_BPS = 80000;
+    const MAX_SECONDS_WARN = 600; // 10 min (~6 MB raw, ~8 MB base64)
+
+    let activePin = '';
+    let mediaRecorder = null;
+    let activeStream = null;
+    let chunks = [];
+    let finalBlob = null;
+    let finalMime = 'audio/mp4';
+    let finalExt = 'm4a';
+    let elapsed = 0;
+    let timerId = null;
+    let lastShareUrl = '';
+    let lastEssaySlug = 'feedback';
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const saved = sessionStorage.getItem('feedbackkeeper_pin');
+      if (saved) {
+        document.getElementById('pinInput').value = saved;
+        unlock(true);
+      }
+    });
+
+    async function callApi(action, payload) {
+      const res = await fetch(WEB_APP_URL, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(Object.assign({ action: action }, payload))
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    }
+
+    async function unlock(silent) {
+      const pin = document.getElementById('pinInput').value.trim();
+      const err = document.getElementById('pinErr');
+      if (!pin) { if (!silent) err.textContent = 'Enter passcode.'; return; }
+      err.textContent = '';
+      document.getElementById('unlockBtn').disabled = true;
+      try {
+        const res = await callApi('verifyPin', { pin: pin });
+        document.getElementById('unlockBtn').disabled = false;
+        if (res.valid) {
+          activePin = pin;
+          sessionStorage.setItem('feedbackkeeper_pin', pin);
+          document.getElementById('pinView').classList.add('hidden');
+          document.getElementById('recView').classList.remove('hidden');
+        } else {
+          sessionStorage.removeItem('feedbackkeeper_pin');
+          if (!silent) err.textContent = 'Incorrect passcode.';
+        }
+      } catch (e) {
+        document.getElementById('unlockBtn').disabled = false;
+        err.textContent = e.message;
+      }
+    }
+
+    function pickFormat() {
+      // Prefer formats directly accepted by gemini-transcribe-1
+      const options = [
+        { mime: 'audio/ogg;codecs=opus', ext: 'ogg' },
+        { mime: 'audio/mp4', ext: 'm4a' },
+        { mime: 'audio/webm;codecs=opus', ext: 'webm' },
+        { mime: 'audio/webm', ext: 'webm' }
+      ];
+      for (const o of options) {
+        if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(o.mime)) return o;
+      }
+      return { mime: '', ext: 'webm' };
+    }
+
+    async function startRec() {
+      const msg = document.getElementById('recMsg');
+      msg.textContent = '';
+      msg.className = 'msg';
+      try {
+        activeStream = await navigator.mediaDevices.getUserMedia({
+          audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }
+        });
+        const fmt = pickFormat();
+        finalExt = fmt.ext;
+        chunks = [];
+        const opts = { audioBitsPerSecond: AUDIO_BITRATE_BPS };
+        if (fmt.mime) opts.mimeType = fmt.mime;
+        try {
+          mediaRecorder = new MediaRecorder(activeStream, opts);
+        } catch (_) {
+          mediaRecorder = fmt.mime ? new MediaRecorder(activeStream, { mimeType: fmt.mime }) : new MediaRecorder(activeStream);
+        }
+        finalMime = (mediaRecorder.mimeType || fmt.mime || 'audio/mp4').split(';')[0];
+
+        mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+        mediaRecorder.onstop = () => {
+          if (activeStream) { activeStream.getTracks().forEach((t) => t.stop()); activeStream = null; }
+          clearInterval(timerId);
+          finalBlob = new Blob(chunks, { type: finalMime });
+          const audioEl = document.getElementById('previewAudio');
+          if (audioEl.src && audioEl.src.startsWith('blob:')) URL.revokeObjectURL(audioEl.src);
+          audioEl.src = URL.createObjectURL(finalBlob);
+          document.getElementById('activeBtns').classList.add('hidden');
+          document.getElementById('previewBox').classList.remove('hidden');
+          const mb = (finalBlob.size / (1024 * 1024)).toFixed(2);
+          document.getElementById('recLabel').textContent = 'Ready to process (' + mb + ' MB, .' + finalExt + ')';
+          if (elapsed > MAX_SECONDS_WARN) {
+            msg.textContent = 'Tip: Notes under 10 minutes process fastest in a single pass.';
+          }
+        };
+
+        mediaRecorder.start(1000);
+        elapsed = 0;
+        renderTimer();
+        clearInterval(timerId);
+        timerId = setInterval(() => {
+          if (mediaRecorder && mediaRecorder.state === 'recording') {
+            elapsed++;
+            renderTimer();
+          }
+        }, 1000);
+
+        document.getElementById('startBtn').classList.add('hidden');
+        document.getElementById('previewBox').classList.add('hidden');
+        document.getElementById('activeBtns').classList.remove('hidden');
+        document.getElementById('pauseBtn').textContent = 'Pause';
+        document.getElementById('recLabel').innerHTML = '<span class="dot"></span>Recording...';
+      } catch (e) {
+        msg.textContent = e.message || 'Microphone access denied.';
+        msg.classList.add('err');
+      }
+    }
+
+    function renderTimer() {
+      const m = String(Math.floor(elapsed / 60)).padStart(2, '0');
+      const s = String(elapsed % 60).padStart(2, '0');
+      document.getElementById('timerDisplay').textContent = m + ':' + s;
+    }
+
+    function togglePause() {
+      if (!mediaRecorder) return;
+      if (mediaRecorder.state === 'recording') {
+        mediaRecorder.pause();
+        document.getElementById('pauseBtn').textContent = 'Resume';
+        document.getElementById('recLabel').textContent = 'Paused';
+      } else if (mediaRecorder.state === 'paused') {
+        mediaRecorder.resume();
+        document.getElementById('pauseBtn').textContent = 'Pause';
+        document.getElementById('recLabel').innerHTML = '<span class="dot"></span>Recording...';
+      }
+    }
+
+    function stopRec() {
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+    }
+
+    function resetRec() {
+      if (mediaRecorder) {
+        mediaRecorder.onstop = null;
+        if (mediaRecorder.state !== 'inactive') try { mediaRecorder.stop(); } catch (_) {}
+        mediaRecorder = null;
+      }
+      if (activeStream) { activeStream.getTracks().forEach((t) => t.stop()); activeStream = null; }
+      clearInterval(timerId);
+      finalBlob = null; chunks = []; elapsed = 0; renderTimer();
+      document.getElementById('startBtn').classList.remove('hidden');
+      document.getElementById('activeBtns').classList.add('hidden');
+      document.getElementById('previewBox').classList.add('hidden');
+      document.getElementById('processBtn').disabled = false;
+      document.getElementById('resetBtn').disabled = false;
+      document.getElementById('recLabel').textContent = 'Ready (80 kbps mono, domain-only link)';
+      document.getElementById('recMsg').textContent = '';
+    }
+
+    function blobToBase64(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+        reader.onerror = () => reject(new Error('Failed to read recorded audio.'));
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    async function saveAndTranscribe() {
+      if (!finalBlob) return;
+      const msg = document.getElementById('recMsg');
+      msg.className = 'msg';
+      msg.textContent = 'Uploading, locking to school domain, and transcribing...';
+      document.getElementById('processBtn').disabled = true;
+      document.getElementById('resetBtn').disabled = true;
+
+      const essayId = document.getElementById('essayIdInput').value.trim() || 'Essay_Feedback';
+      lastEssaySlug = essayId.replace(/[^a-zA-Z0-9_-]+/g, '_');
+
+      try {
+        const base64 = await blobToBase64(finalBlob);
+        const res = await callApi('saveAndTranscribe', {
+          pin: activePin,
+          essayId: essayId,
+          mimeType: finalMime,
+          extension: finalExt,
+          durationSec: elapsed,
+          audioBase64: base64
+        });
+
+        lastShareUrl = res.audioShareUrl;
+        document.getElementById('resultTitle').textContent = 'Saved: ' + essayId;
+        document.getElementById('transcriptOut').value = res.transcript;
+        document.getElementById('modelTag').textContent = '(' + res.modelUsed + ')';
+        const linkEl = document.getElementById('audioLinkEl');
+        linkEl.href = lastShareUrl;
+        linkEl.textContent = lastShareUrl;
+
+        const qrBox = document.getElementById('qrCanvasBox');
+        qrBox.innerHTML = '';
+        if (typeof QRCode !== 'undefined') {
+          new QRCode(qrBox, {
+            text: lastShareUrl,
+            width: 220,
+            height: 220,
+            colorDark: '#000000',
+            colorLight: '#ffffff',
+            correctLevel: QRCode.CorrectLevel.M
+          });
+        } else {
+          qrBox.textContent = 'QR library blocked by network — use Copy Link below.';
+        }
+
+        document.getElementById('recView').classList.add('hidden');
+        document.getElementById('resultView').classList.remove('hidden');
+        document.getElementById('resMsg').textContent = '';
+      } catch (e) {
+        document.getElementById('processBtn').disabled = false;
+        document.getElementById('resetBtn').disabled = false;
+        msg.textContent = e.message;
+        msg.classList.add('err');
+      }
+    }
+
+    async function copyText(id, doneMsg) {
+      await navigator.clipboard.writeText(document.getElementById(id).value);
+      document.getElementById('resMsg').textContent = doneMsg;
+    }
+
+    async function copyUrl() {
+      await navigator.clipboard.writeText(lastShareUrl);
+      document.getElementById('resMsg').textContent = 'Audio link copied!';
+    }
+
+    function downloadQrPng() {
+      const canvas = document.querySelector('#qrCanvasBox canvas');
+      if (!canvas) return;
+      const a = document.createElement('a');
+      a.download = lastEssaySlug + '_QR.png';
+      a.href = canvas.toDataURL('image/png');
+      a.click();
+    }
+
+    function nextEssay() {
+      document.getElementById('essayIdInput').value = '';
+      resetRec();
+      document.getElementById('resultView').classList.add('hidden');
+      document.getElementById('recView').classList.remove('hidden');
+    }
+  </script>
+</body>
+</html>
